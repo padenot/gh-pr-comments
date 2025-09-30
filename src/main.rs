@@ -86,19 +86,36 @@ async fn main() -> Result<()> {
     println!("**URL:** {}", pr.html_url);
     println!();
 
-    // Get PR comments
+    // Get PR comments with pagination
     let comments_url = format!(
         "https://api.github.com/repos/{}/{}/pulls/{}/comments",
         repo_info.owner, repo_info.name, pr_number
     );
 
-    let comments: Vec<Comment> = client
-        .get(&comments_url)
-        .header("User-Agent", "gh-pr-comments")
-        .send()
-        .await?
-        .json()
-        .await?;
+    let mut all_comments: Vec<Comment> = Vec::new();
+    let per_page = 100;
+    let mut page = 1;
+
+    loop {
+        let url = format!("{}?per_page={}&page={}", comments_url, per_page, page);
+        let comments: Vec<Comment> = client
+            .get(&url)
+            .header("User-Agent", "gh-pr-comments")
+            .send()
+            .await?
+            .json()
+            .await?;
+
+        let count = comments.len();
+        all_comments.extend(comments);
+
+        if count < per_page {
+            break;
+        }
+        page += 1;
+    }
+
+    let comments = all_comments;
 
     // Filter comments based on resolved status
     let filtered_comments: Vec<&Comment> = if include_resolved {
